@@ -60,6 +60,7 @@ from sglang.srt.configs import (
     KimiLinearConfig,
     KimiVLConfig,
     LongcatFlashConfig,
+    MiniCPMHybridConfig,
     MultiModalityConfig,
     NemotronH_Nano_VL_V2_Config,
     NemotronHConfig,
@@ -104,6 +105,7 @@ _CONFIG_REGISTRY: List[Type[PretrainedConfig]] = [
     JetNemotronConfig,
     JetVLMConfig,
     KimiK25Config,
+    MiniCPMHybridConfig,
     Step3p5Config,
 ]
 

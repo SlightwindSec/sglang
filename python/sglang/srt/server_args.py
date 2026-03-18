@@ -135,6 +135,8 @@ ATTENTION_BACKEND_CHOICES = [
     "trtllm_mla",
     "trtllm_mha",
     "dual_chunk_flash_attn",
+    "minicpm_flashattn",
+    "minicpm_flashinfer",
     # AMD specific
     "aiter",
     "wave",
@@ -602,6 +604,10 @@ class ServerArgs:
     cuda_graph_bs: Optional[List[int]] = None
     disable_cuda_graph: bool = False
     disable_cuda_graph_padding: bool = False
+    fuse_topk: bool = False
+    split_stage1: bool = False
+    dense_as_sparse: bool = False
+    force_dense_minicpm: bool = False
     enable_profile_cuda_graph: bool = False
     enable_cudagraph_gc: bool = False
     enable_layerwise_nvtx_marker: bool = False
@@ -1962,6 +1968,26 @@ class ServerArgs:
                     support_mamba_cache_extra_buffer=False,
                     sm100_default_attention_backend="triton",
                 )
+                self.disable_overlap_schedule = True
+                if is_sm100_supported():
+                    if self.attention_backend is None:
+                        self.attention_backend = "triton"
+                        logger.info(
+                            f"Use triton as attention backend on sm100 for {model_arch}"
+                        )
+                    if self.attention_backend == "trtllm_mha":
+                        logger.warning(
+                            "Disabling radix cache since trtllm_mha does not support page_size = 1, which is required by MambaRadixCache. "
+                            "Try to use --attention-backend triton if radix cache is necessary."
+                        )
+                        self.disable_radix_cache = True
+                        self.disable_overlap_schedule = False
+        elif model_arch in ["MiniCPMForCausalLM"]:
+            if self.force_dense_minicpm:
+                if self.attention_backend == "minicpm_flashattn":
+                    self.attention_backend = "fa3"
+                elif self.attention_backend == "minicpm_flashinfer":
+                    self.attention_backend = "flashinfer"
 
         elif model_arch in ["Lfm2ForCausalLM"]:
             self._handle_mamba_radix_cache(
@@ -5092,6 +5118,26 @@ class ServerArgs:
             "--disable-cuda-graph-padding",
             action="store_true",
             help="Disable cuda graph when padding is needed. Still uses cuda graph when padding is not needed.",
+        )
+        parser.add_argument(
+            "--fuse-topk",
+            action="store_true",
+            help="fuse stage1+maxpool+topk in minicpm into a single kernel",
+        )
+        parser.add_argument(
+            "--split-stage1",
+            action="store_true",
+            help="split stage1 into bmm+softmax+reduce_sum in minicpm",
+        )
+        parser.add_argument(
+            "--dense-as-sparse",
+            action="store_true",
+            help="treat dense batches as sparse in minicpm",
+        )
+        parser.add_argument(
+            "--force-dense-minicpm",
+            action="store_true",
+            help="Force dense attention in minicpm",
         )
         parser.add_argument(
             "--enable-profile-cuda-graph",
